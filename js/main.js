@@ -63,9 +63,9 @@ AFRAME.registerComponent('ucitel', {
     if (this.pivot) this.pivot.object3D.rotation.set(sklon * Math.PI / 180, 25 * Math.PI / 180, 0);
     if (this.prohra) {
       var o = this.el.object3D;
-      o.position.x += (0.55 - o.position.x) * 0.02;
+      o.position.x += (0.8 - o.position.x) * 0.02;
       o.position.z += (-0.1 - o.position.z) * 0.02;
-      o.rotation.y += (80 * Math.PI / 180 - o.rotation.y) * 0.03;
+      o.rotation.y += (100 * Math.PI / 180 - o.rotation.y) * 0.03;
     }
   }
 });

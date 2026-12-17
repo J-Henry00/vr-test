@@ -62,7 +62,7 @@
     <a-text value="C" align="center" width="2" wrap-count="20" color="#cfc08a" position="0.3 0.97 -0.5"></a-text>
 
     <!-- Učitel: sedí na židli vedle hráče a mlátí pravítkem do dlaně -->
-    <a-entity id="ucitel" ucitel position="1.1 0 -0.4">
+    <a-entity id="ucitel" ucitel position="1.3 0 -0.3" rotation="0 100 0">
       <!-- židle -->
       <a-box position="0 0.45 0" width="0.5" height="0.05" depth="0.5" color="#2e2018"></a-box>
       <a-box position="0 0.75 0.25" width="0.5" height="0.6" depth="0.05" color="#2e2018"></a-box>
@@ -85,7 +85,7 @@
       <!-- paže se pravítkem (otáčí se kolem ramene) -->
       <a-entity id="ruka-pivot" position="0.27 1.0 -0.12">
         <a-box position="0 0 -0.15" width="0.08" height="0.08" depth="0.3" color="#e75480"></a-box>
-        <a-entity gltf-model="modely/uciteluv_predmet.glb" position="0 0 -0.3"></a-entity>
+        <a-entity gltf-model="modely/uciteluv_predmet.glb" scale="0.003 0.003 0.003" position="0 0 -0.3"></a-entity>
       </a-entity>
       <!-- druhá paže a dlaň, do které se bije -->
       <a-box position="-0.13 0.92 -0.38" rotation="-17 -27 0" width="0.08" height="0.08" depth="0.6" color="#e75480"></a-box>
