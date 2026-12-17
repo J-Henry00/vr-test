@@ -50,7 +50,14 @@
     <a-sphere id="zivot3" position="-1.0 2.3 -2.46" radius="0.08" color="#a00000"></a-sphere>
 
     <!-- Lavice s tlačítky A, B, C (na dosah ruky) -->
-    <a-box position="0 0.4 -0.55" width="1" height="0.8" depth="0.4" color="#3b2a1f"></a-box>
+    <a-box position="0 0.4 -0.55" width="1.6" height="0.8" depth="0.4" color="#3b2a1f"></a-box>
+    <!-- START (zelené) a RESTART (červené): jsou na lavici pořád -->
+    <a-cylinder position="-0.65 0.81 -0.5" radius="0.075" height="0.02" color="#222"></a-cylinder>
+    <a-cylinder position="0.65 0.81 -0.5" radius="0.075" height="0.02" color="#222"></a-cylinder>
+    <a-cylinder tlacitko ovladani="akce: start-hry" position="-0.65 0.835 -0.5" radius="0.06" height="0.03" color="#2e6b2e"></a-cylinder>
+    <a-cylinder tlacitko ovladani="akce: restart-hry" position="0.65 0.835 -0.5" radius="0.06" height="0.03" color="#8a1a1a"></a-cylinder>
+    <a-text value="START" align="center" width="2" wrap-count="30" color="#8fd08f" position="-0.65 0.95 -0.5"></a-text>
+    <a-text value="RESTART" align="center" width="2" wrap-count="30" color="#d08f8f" position="0.65 0.95 -0.5"></a-text>
     <a-cylinder position="-0.3 0.81 -0.5" radius="0.075" height="0.02" color="#222"></a-cylinder>
     <a-cylinder position="0 0.81 -0.5" radius="0.075" height="0.02" color="#222"></a-cylinder>
     <a-cylinder position="0.3 0.81 -0.5" radius="0.075" height="0.02" color="#222"></a-cylinder>
@@ -94,6 +101,10 @@
 
     <!-- Řízení hry (musí být poslední, hledá prvky výše) -->
     <a-entity zkouseni></a-entity>
+
+    <!-- Černá koule kolem hlavy: po prohře zčerná celý obraz (a zazní tleskání a řev) -->
+    <a-sphere zacerneni visible="false" radius="0.5" segments-width="16" segments-height="12"
+      material="shader: flat; color: #000000; side: double; transparent: true; opacity: 0; depthTest: false"></a-sphere>
 
   </a-scene>
 </body>

@@ -44,3 +44,7 @@ Vyhraješ po 20 správných odpovědích, máš 3 životy; když prohraješ, jde
 - Zvuky, hudba, jump scare, skutečné záchody jako nová scéna.
 - Restart hry, ukládání skóre, více úrovní, animace chůze.
 - Chytání objektů (`grabbable`) a vlastní textury.
+
+## Dodatek (později přidáno)
+- Tlačítka START a RESTART na lavici (komponenta `ovladani`), hra čeká na START.
+- Po prohře obraz zčerná (komponenta `zacerneni`) a zazní tleskání a řev vyrobené přes Web Audio.
