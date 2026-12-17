@@ -63,24 +63,26 @@ AFRAME.registerComponent('ucitel', {
       self.el.object3D.rotation.y = 100 * Math.PI / 180;
     });
   },
-  // Výhra: učitel předmět ztratí a ten se objeví hráči na dosah ruky (jde chytit)
+  // Výhra: učitel předmět ztratí a ten se objeví hráči na dosah ruky (#darek má grabbable už z HTML)
   daruj: function () {
-    this.uberDarek();
     var pravitko = document.querySelector('#pravitko');
     if (pravitko) pravitko.object3D.visible = false;
-    var d = document.createElement('a-entity');
-    d.setAttribute('gltf-model', 'modely/uciteluv_predmet.glb');
-    d.setAttribute('scale', '0.003 0.003 0.003');
-    d.setAttribute('position', '0.35 1.0 -0.35');
-    d.setAttribute('animation', 'property: position; from: 1.0 1.1 -0.8; to: 0.35 1.0 -0.35; dur: 1200; easing: easeOutQuad');
-    d.setAttribute('grabbable', '');
-    this.darek = d;
-    this.el.sceneEl.appendChild(d);
+    var d = document.querySelector('#darek');
+    if (!d) return;
+    d.removeAttribute('animation');
+    d.setAttribute('position', '1.0 1.1 -0.8');
+    d.object3D.visible = true;
+    d.setAttribute('animation', 'property: position; to: 0.3 1.0 -0.35; dur: 900; easing: easeOutQuad');
   },
 
+  // Nová hra: předmět se vrátí učiteli a dárek se schová daleko pod podlahu
   uberDarek: function () {
-    if (this.darek && this.darek.parentNode) this.darek.parentNode.removeChild(this.darek);
-    this.darek = null;
+    var d = document.querySelector('#darek');
+    if (d) {
+      d.removeAttribute('animation');
+      d.setAttribute('position', '0 -50 0');
+      d.object3D.visible = false;
+    }
     var pravitko = document.querySelector('#pravitko');
     if (pravitko) pravitko.object3D.visible = true;
   },
@@ -244,7 +246,9 @@ AFRAME.registerComponent('ovladani', {
   }
 });
 
-// Konec po prohře: obraz zčerná a hraje zvuk z modely/prohra.mp3 (po jeho konci se obraz vrátí)
+// Konec po prohře: obraz zčerná a hraje zvuk z modely/prohra.mp3 (po jeho konci se obraz vrátí).
+// Zvuk jde přes Web Audio (nahraný předem), prohlížeč ho odemkne při jakémkoli stisku/štípnutí;
+// kdyby to nešlo, zkusí se obyčejný <audio>.
 AFRAME.registerComponent('zacerneni', {
   init: function () {
     var self = this;
@@ -252,18 +256,34 @@ AFRAME.registerComponent('zacerneni', {
     this.faze = 'nic';    // nic | zhasni | ticho | rozsvit
     this.pruhlednost = 0;
     this.casovac = null;
+    this.zdroj = null;
+    this.buffer = null;
     this.poloha = new THREE.Vector3();
+
+    // záložní přehrávání přes <audio>
     this.zvuk = new Audio('modely/prohra.mp3');
     this.zvuk.preload = 'auto';
-    this.zvuk.addEventListener('ended', function () {
-      if (self.faze === 'zhasni' || self.faze === 'ticho') self.faze = 'rozsvit';
-    });
+    this.zvuk.addEventListener('ended', function () { self.dohrano(); });
+
+    // Web Audio: kontext a předem dekódovaný soubor
+    var AC = window.AudioContext || window.webkitAudioContext;
+    this.ctx = AC ? new AC() : null;
+    if (this.ctx) {
+      fetch('modely/prohra.mp3')
+        .then(function (r) { return r.arrayBuffer(); })
+        .then(function (data) { return self.ctx.decodeAudioData(data); })
+        .then(function (b) { self.buffer = b; })
+        .catch(function () { self.buffer = null; });
+    }
+
     this.el.addEventListener('object3dset', function () {
       var m = self.el.getObject3D('mesh');
       if (m) { m.renderOrder = 999; m.frustumCulled = false; } // kreslí se úplně nakonec
     });
-    // prohlížeč pustí zvuk jen po gestu: při stisku START/RESTART ho "odemkneme" tichým přehráním
-    var odemkni = function () {
+
+    // odemykání zvuku při každé příležitosti (START, RESTART, odpověď, vstup do VR, štípnutí)
+    var odemkni = function () { if (self.ctx && self.ctx.state !== 'running') self.ctx.resume(); };
+    var odemkniAudio = function () {
       var z = self.zvuk;
       z.muted = true;
       var pokus = z.play();
@@ -272,8 +292,19 @@ AFRAME.registerComponent('zacerneni', {
           .catch(function () { z.muted = false; });
       }
     };
-    scena.addEventListener('start-hry', odemkni);
-    scena.addEventListener('restart-hry', odemkni);
+    ['start-hry', 'restart-hry', 'odpoved', 'enter-vr'].forEach(function (n) {
+      scena.addEventListener(n, odemkni);
+    });
+    scena.addEventListener('start-hry', odemkniAudio);
+    scena.addEventListener('restart-hry', odemkniAudio);
+    scena.addEventListener('enter-vr', function () {
+      var relace = scena.renderer && scena.renderer.xr.getSession();
+      if (!relace) return;
+      ['select', 'selectstart', 'selectend', 'squeeze'].forEach(function (n) {
+        relace.addEventListener(n, odemkni);
+      });
+    });
+
     scena.addEventListener('reset', function () { self.zrus(); });
     scena.addEventListener('konec-hry', function (e) {
       if (e.detail.vyhra) return;
@@ -282,17 +313,51 @@ AFRAME.registerComponent('zacerneni', {
       self.casovac = setTimeout(function () {
         self.faze = 'zhasni';
         self.el.object3D.visible = true;
-        self.zvuk.muted = false;
-        self.zvuk.currentTime = 0;
-        var pokus = self.zvuk.play();
-        // kdyby zvuk nešel pustit, obraz se po chvíli vrátí i bez něj
-        if (pokus && pokus.catch) {
-          pokus.catch(function () {
-            self.casovac = setTimeout(function () { self.faze = 'rozsvit'; }, 6000);
-          });
-        }
+        self.spustZvuk();
       }, 3500);
     });
+  },
+
+  dohrano: function () {
+    if (this.faze === 'zhasni' || this.faze === 'ticho') this.faze = 'rozsvit';
+  },
+
+  spustZvuk: function () {
+    var self = this;
+    var ctx = this.ctx;
+    var hotovo = false;
+    var pres = function () {
+      if (hotovo) return;
+      hotovo = true;
+      var s = ctx.createBufferSource();
+      s.buffer = self.buffer;
+      s.connect(ctx.destination);
+      s.onended = function () { self.dohrano(); };
+      s.start();
+      self.zdroj = s;
+      // pojistka: obraz se vrátí nejpozději krátce po konci zvuku
+      clearTimeout(self.casovac);
+      self.casovac = setTimeout(function () { self.dohrano(); }, self.buffer.duration * 1000 + 1500);
+    };
+    var zaloha = function () {
+      if (hotovo) return;
+      hotovo = true;
+      var z = self.zvuk;
+      z.muted = false;
+      z.currentTime = 0;
+      var pokus = z.play();
+      if (pokus && pokus.catch) {
+        pokus.catch(function () {
+          self.casovac = setTimeout(function () { self.dohrano(); }, 6000);
+        });
+      }
+    };
+    if (ctx && self.buffer && ctx.state === 'running') return pres();
+    if (ctx) ctx.resume();
+    // chvíli počkáme, jestli se kontext rozběhne; jinak zkusíme záložní <audio>
+    setTimeout(function () {
+      if (ctx && self.buffer && ctx.state === 'running') pres(); else zaloha();
+    }, 400);
   },
 
   zrus: function () {
@@ -302,6 +367,11 @@ AFRAME.registerComponent('zacerneni', {
     this.el.object3D.visible = false;
     this.zvuk.pause();
     this.zvuk.currentTime = 0;
+    if (this.zdroj) {
+      this.zdroj.onended = null;
+      try { this.zdroj.stop(); } catch (e) { /* už dohrál */ }
+      this.zdroj = null;
+    }
   },
 
   tick: function (cas, dt) {
