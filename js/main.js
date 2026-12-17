@@ -53,14 +53,38 @@ AFRAME.registerComponent('ucitel', {
     this.prohra = false;
     this.el.sceneEl.addEventListener('konec-hry', function (e) {
       self.prohra = !e.detail.vyhra;
+      if (e.detail.vyhra) self.daruj();
     });
-    // nová hra: učitel zpět na židli
+    // nová hra: učitel zpět na židli a se svým předmětem
     this.el.sceneEl.addEventListener('reset', function () {
+      self.uberDarek();
       self.prohra = false;
       self.el.object3D.position.set(1.3, 0, -0.3);
       self.el.object3D.rotation.y = 100 * Math.PI / 180;
     });
   },
+  // Výhra: učitel předmět ztratí a ten se objeví hráči na dosah ruky (jde chytit)
+  daruj: function () {
+    this.uberDarek();
+    var pravitko = document.querySelector('#pravitko');
+    if (pravitko) pravitko.object3D.visible = false;
+    var d = document.createElement('a-entity');
+    d.setAttribute('gltf-model', 'modely/uciteluv_predmet.glb');
+    d.setAttribute('scale', '0.003 0.003 0.003');
+    d.setAttribute('position', '0.35 1.0 -0.35');
+    d.setAttribute('animation', 'property: position; from: 1.0 1.1 -0.8; to: 0.35 1.0 -0.35; dur: 1200; easing: easeOutQuad');
+    d.setAttribute('grabbable', '');
+    this.darek = d;
+    this.el.sceneEl.appendChild(d);
+  },
+
+  uberDarek: function () {
+    if (this.darek && this.darek.parentNode) this.darek.parentNode.removeChild(this.darek);
+    this.darek = null;
+    var pravitko = document.querySelector('#pravitko');
+    if (pravitko) pravitko.object3D.visible = true;
+  },
+
   tick: function (cas) {
     var rychlost = this.prohra ? 180 : 400;
     var f = Math.abs(Math.sin(cas / rychlost));
@@ -220,7 +244,7 @@ AFRAME.registerComponent('ovladani', {
   }
 });
 
-// Konec po prohře: obraz zčerná, ozve se tleskání a řev (vyrobené přes Web Audio, bez souborů)
+// Konec po prohře: obraz zčerná a hraje zvuk z modely/prohra.mp3 (po jeho konci se obraz vrátí)
 AFRAME.registerComponent('zacerneni', {
   init: function () {
     var self = this;
@@ -228,31 +252,45 @@ AFRAME.registerComponent('zacerneni', {
     this.faze = 'nic';    // nic | zhasni | ticho | rozsvit
     this.pruhlednost = 0;
     this.casovac = null;
-    this.ctx = null;
-    this.master = null;
     this.poloha = new THREE.Vector3();
+    this.zvuk = new Audio('modely/prohra.mp3');
+    this.zvuk.preload = 'auto';
+    this.zvuk.addEventListener('ended', function () {
+      if (self.faze === 'zhasni' || self.faze === 'ticho') self.faze = 'rozsvit';
+    });
     this.el.addEventListener('object3dset', function () {
       var m = self.el.getObject3D('mesh');
       if (m) { m.renderOrder = 999; m.frustumCulled = false; } // kreslí se úplně nakonec
     });
-    // zvuk jde spustit až po stisku tlačítka, proto ho připravíme tady
-    var priprav = function () {
-      var AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      if (!self.ctx) self.ctx = new AC();
-      if (self.ctx.state === 'suspended') self.ctx.resume();
+    // prohlížeč pustí zvuk jen po gestu: při stisku START/RESTART ho "odemkneme" tichým přehráním
+    var odemkni = function () {
+      var z = self.zvuk;
+      z.muted = true;
+      var pokus = z.play();
+      if (pokus && pokus.then) {
+        pokus.then(function () { z.pause(); z.currentTime = 0; z.muted = false; })
+          .catch(function () { z.muted = false; });
+      }
     };
-    scena.addEventListener('start-hry', priprav);
-    scena.addEventListener('restart-hry', priprav);
+    scena.addEventListener('start-hry', odemkni);
+    scena.addEventListener('restart-hry', odemkni);
     scena.addEventListener('reset', function () { self.zrus(); });
     scena.addEventListener('konec-hry', function (e) {
       if (e.detail.vyhra) return;
-      // nejdřív se učitel přibližuje, pak zčerná obraz
+      // nejdřív se učitel přibližuje, pak zčerná obraz a spustí se zvuk
       clearTimeout(self.casovac);
       self.casovac = setTimeout(function () {
         self.faze = 'zhasni';
         self.el.object3D.visible = true;
-        self.zahraj();
+        self.zvuk.muted = false;
+        self.zvuk.currentTime = 0;
+        var pokus = self.zvuk.play();
+        // kdyby zvuk nešel pustit, obraz se po chvíli vrátí i bez něj
+        if (pokus && pokus.catch) {
+          pokus.catch(function () {
+            self.casovac = setTimeout(function () { self.faze = 'rozsvit'; }, 6000);
+          });
+        }
       }, 3500);
     });
   },
@@ -262,73 +300,8 @@ AFRAME.registerComponent('zacerneni', {
     this.faze = 'nic';
     this.pruhlednost = 0;
     this.el.object3D.visible = false;
-    if (this.master && this.ctx) this.master.gain.setValueAtTime(0, this.ctx.currentTime);
-  },
-
-  // Tleskání = spousta krátkých šumových úderů, řev = zkreslené pilové vlny s vibrátem
-  zahraj: function () {
-    var ctx = this.ctx;
-    if (!ctx) return;
-    var t = ctx.currentTime + 0.05;
-    var delka = 7;
-    var master = ctx.createGain();
-    master.gain.value = 0.5;
-    master.connect(ctx.destination);
-    this.master = master;
-
-    var sum = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-    var d = sum.getChannelData(0);
-    for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-
-    for (var k = 0; k < 170; k++) {
-      var s = ctx.createBufferSource();
-      s.buffer = sum;
-      var f = ctx.createBiquadFilter();
-      f.type = 'bandpass';
-      f.frequency.value = 800 + Math.random() * 2500;
-      f.Q.value = 0.8;
-      var g = ctx.createGain();
-      var st = t + Math.random() * delka;
-      g.gain.setValueAtTime(0.0001, st);
-      g.gain.linearRampToValueAtTime(0.5, st + 0.004);
-      g.gain.exponentialRampToValueAtTime(0.001, st + 0.06);
-      s.connect(f); f.connect(g); g.connect(master);
-      s.start(st, Math.random() * 0.5, 0.08);
-    }
-
-    var krivka = new Float32Array(256);
-    for (var j = 0; j < 256; j++) krivka[j] = Math.tanh(((j / 255) * 2 - 1) * 6);
-    var zkresleni = ctx.createWaveShaper();
-    zkresleni.curve = krivka;
-    var pasmo = ctx.createBiquadFilter();
-    pasmo.type = 'bandpass';
-    pasmo.frequency.value = 1400;
-    pasmo.Q.value = 0.7;
-    var hlas = ctx.createGain();
-    hlas.gain.setValueAtTime(0.0001, t);
-    hlas.gain.linearRampToValueAtTime(0.45, t + 0.6);
-    hlas.gain.setValueAtTime(0.45, t + delka - 1.5);
-    hlas.gain.linearRampToValueAtTime(0.0001, t + delka);
-    zkresleni.connect(pasmo); pasmo.connect(hlas); hlas.connect(master);
-
-    var zakladni = [500, 380]; // dva hlasy
-    for (var h = 0; h < 2; h++) {
-      var o = ctx.createOscillator();
-      o.type = 'sawtooth';
-      o.frequency.setValueAtTime(zakladni[h], t);
-      o.frequency.linearRampToValueAtTime(zakladni[h] * 2.6, t + 1.5);
-      o.frequency.linearRampToValueAtTime(zakladni[h] * 2.0, t + 4);
-      o.frequency.linearRampToValueAtTime(zakladni[h] * 0.8, t + delka);
-      var lfo = ctx.createOscillator();
-      var lfoSila = ctx.createGain();
-      lfo.frequency.value = 6 + h * 1.3;
-      lfoSila.gain.value = 40;
-      lfo.connect(lfoSila); lfoSila.connect(o.frequency);
-      o.connect(zkresleni);
-      o.start(t); lfo.start(t);
-      o.stop(t + delka); lfo.stop(t + delka);
-    }
-    this.konecZvuku = delka * 1000;
+    this.zvuk.pause();
+    this.zvuk.currentTime = 0;
   },
 
   tick: function (cas, dt) {
@@ -342,12 +315,7 @@ AFRAME.registerComponent('zacerneni', {
     var p = this.pruhlednost;
     if (this.faze === 'zhasni') {
       p += dt / 1200;
-      if (p >= 1) {
-        p = 1;
-        this.faze = 'ticho';
-        var self = this;
-        this.casovac = setTimeout(function () { self.faze = 'rozsvit'; }, 6500);
-      }
+      if (p >= 1) { p = 1; this.faze = 'ticho'; }
     } else if (this.faze === 'rozsvit') {
       p -= dt / 1500;
       if (p <= 0) { p = 0; this.faze = 'nic'; this.el.object3D.visible = false; }
@@ -355,5 +323,40 @@ AFRAME.registerComponent('zacerneni', {
     this.pruhlednost = p;
     var m = this.el.getObject3D('mesh');
     if (m && m.material) m.material.opacity = p;
+  }
+});
+
+// Skrývá ruce a paprsky, které brýle zrovna nesledují (jinak se objeví před očima)
+AFRAME.registerComponent('skryt-necinne-ruce', {
+  tick: function () {
+    var scena = this.el.sceneEl;
+    var xr = scena.renderer && scena.renderer.xr;
+    var strany = [
+      { jmeno: 'left', prvky: ['#leva-ruka', '#levy-paprsek'] },
+      { jmeno: 'right', prvky: ['#prava-ruka', '#pravy-paprsek'] }
+    ];
+    var relace = xr && xr.isPresenting ? xr.getSession() : null;
+    for (var i = 0; i < strany.length; i++) {
+      var sledovana = true; // mimo VR (PC) nic neskrýváme
+      if (relace) {
+        sledovana = false;
+        var zdroje = relace.inputSources;
+        for (var j = 0; j < zdroje.length; j++) {
+          var z = zdroje[j];
+          if (z.handedness !== strany[i].jmeno || !z.hand) continue;
+          sledovana = true;
+          try {
+            var snimek = xr.getFrame && xr.getFrame();
+            var prostor = xr.getReferenceSpace();
+            var zapesti = z.hand.get('wrist');
+            if (snimek && prostor && zapesti) sledovana = !!snimek.getJointPose(zapesti, prostor);
+          } catch (e) { /* když to nejde zjistit, ruku necháme viditelnou */ }
+        }
+      }
+      for (var k = 0; k < strany[i].prvky.length; k++) {
+        var el = document.querySelector(strany[i].prvky[k]);
+        if (el) el.object3D.visible = sledovana;
+      }
+    }
   }
 });

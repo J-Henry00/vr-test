@@ -92,7 +92,7 @@
       <!-- paže se pravítkem (otáčí se kolem ramene) -->
       <a-entity id="ruka-pivot" position="0.27 1.0 -0.12">
         <a-box position="0 0 -0.15" width="0.08" height="0.08" depth="0.3" color="#e75480"></a-box>
-        <a-entity gltf-model="modely/uciteluv_predmet.glb" scale="0.003 0.003 0.003" position="0 0 -0.3"></a-entity>
+        <a-entity id="pravitko" gltf-model="modely/uciteluv_predmet.glb" scale="0.003 0.003 0.003" position="0 0 -0.3"></a-entity>
       </a-entity>
       <!-- druhá paže a dlaň, do které se bije -->
       <a-box position="-0.13 0.92 -0.38" rotation="-17 -27 0" width="0.08" height="0.08" depth="0.6" color="#e75480"></a-box>
@@ -100,7 +100,7 @@
     </a-entity>
 
     <!-- Řízení hry (musí být poslední, hledá prvky výše) -->
-    <a-entity zkouseni></a-entity>
+    <a-entity zkouseni skryt-necinne-ruce></a-entity>
 
     <!-- Černá koule kolem hlavy: po prohře zčerná celý obraz (a zazní tleskání a řev) -->
     <a-sphere zacerneni visible="false" radius="0.5" segments-width="16" segments-height="12"
